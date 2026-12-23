@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meus estudos</title>
+<meta name="claude:search" content="Plataforma pessoal de estudos para concurso público: plano diário com replanejamento, revisões D+1, D+7 e D+30, desempenho, editais, caderno de erros e cópias de segurança. Visual claro e editorial em azul.">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#EAF3FB;--card:#fff;--ink:#15284B;--mute:#4E5F80;--acc:#2F5BD7;--line:#DCE8F4;--edge:#B9CFE6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+h1,h2,.serif{font-family:Lora,Georgia,serif;font-weight:500;margin:0}h1{font-size:32px}h2{font-size:20px}p{margin:0}
+.app{display:flex;min-height:100vh}
+.side{width:232px;flex:none;border-right:1px solid #D3E3F2;padding:28px 16px;display:flex;flex-direction:column;gap:2px}
+.side a,.sheet a{display:block;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none}
+.side a[aria-current]{background:#fff;color:var(--acc);font-weight:600}
+.side a:nth-of-type(4),.side a:nth-of-type(8),.side a:nth-of-type(10){margin-top:18px}
+main{flex:1;min-width:0;padding:48px 32px}
+.wrap{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.row>.grow{flex:1;min-width:140px}
+.li{border-top:1px solid var(--line);padding-top:10px}
+.mute{color:var(--mute)}.big{font-size:30px}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+input,select,textarea{border:1px solid var(--edge);border-radius:10px;background:#fff;padding:10px;min-height:44px;max-width:100%;font-size:16px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--acc);background:#fff;color:var(--acc);font-weight:600;cursor:pointer}
+button.p{background:var(--acc);color:#fff}button.q{border:0;padding:0 6px;background:none}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px}.cal button{border:0;padding:0;color:var(--ink);font-weight:400;position:relative}
+.cal .has::after{content:"";position:absolute;bottom:5px;left:50%;width:5px;height:5px;border-radius:3px;background:var(--acc)}
+table{width:100%;border-collapse:collapse}td,th{border-top:1px solid var(--line);padding:8px 2px;text-align:center}td:first-child,th:first-child{text-align:left}
+.bar,.shade,.sheet{display:none}
+#note{background:#fff;border:1px solid var(--acc);border-radius:10px;padding:10px 14px}
+#note:empty{display:none}
+@media(max-width:760px){
+.side{display:none}main{padding:24px 16px calc(110px + env(safe-area-inset-bottom,0px))}h1{font-size:28px}.card{padding:18px}
+.bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #D3E3F2;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px));align-items:center;z-index:5}
+.bar a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-decoration:none}
+.bar a[aria-current],.bar button[aria-expanded=true]{color:var(--acc);font-weight:600}
+.bar button.p{border-radius:28px;min-height:52px}
+.bar .q{flex:1;font-size:12px;color:var(--mute);font-weight:400}
+.open .shade{display:block;position:fixed;inset:0;background:rgba(21,40,75,.35);z-index:3}
+.open .sheet{display:block;position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom,0px));max-height:75%;overflow:auto;background:#fff;border-radius:20px 20px 0 0;padding:16px 20px;z-index:4}
+.sheet a{border-top:1px solid var(--line);border-radius:0;padding:12px 0}
+.focus .bar{display:none}}
+.focus .side{display:none}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:32px">Carregando seus dados…</p></div>
+<script>
+/*core*/
+const add=(d,n)=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const dow=d=>new Date(d+'T12:00Z').getUTCDay();
+const hm=t=>+t.slice(0,2)*60+ +t.slice(3,5);
+const clock=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const fresh=()=>({cfg:{wd:90,sat:150,red:45,man:20,rev:10,wdT:'14:00',satT:'14:00',sunT:'14:00',goal:{},phases:{}},items:[],tasks:[],logs:[],comp:[],days:{},dates:[],errs:[],cards:[]});
+function dayInfo(S,d){
+ const c=S.cfg,w=dow(d),o=S.days[d]||{},base=w==0?0:w==6?c.sat:c.wd,start=hm(w==0?c.sunT:w==6?c.satT:c.wdT);
+ const mode=o.mode||(w==0?'descanso':'integral');
+ const lim=(mode=='integral'?(base||c.man):mode=='reduzido'?Math.min(c.red,base||c.red):mode=='manutencao'?c.man:0)+(o.extra||0);
+ const comps=S.comp.filter(x=>x.date==d||(x.weekly&&x.date<d&&dow(x.date)==w));
+ let free=[[start,Math.min(1440,start+Math.max(base,lim-(o.extra||0))+(o.extra||0))]];
+ for(const x of comps){const a=hm(x.start),b=hm(x.end);free=free.flatMap(([s,e])=>b<=s||a>=e?[[s,e]]:[[s,a],[b,e]].filter(([p,q])=>q>p))}
+ const cap=Math.min(lim,free.reduce((n,[s,e])=>n+e-s,0));
+ return {mode,lim,cap,free,comps};
+}
+function plan(S,today,horizon=400){
+ const pend=S.tasks.filter(t=>!t.done).sort((a,b)=>a.date.localeCompare(b.date)||(a.kind=='rev'?0:1)-(b.kind=='rev'?0:1)).map(t=>({t,rem:t.min}));
+ const out={};
+ for(let i=0,d=today;i<horizon&&pend.some(p=>p.rem>0);i++,d=add(d,1)){
+  const info=dayInfo(S,d),slots=info.free.map(x=>[...x]);
+  const sum=a=>a.reduce((n,x)=>n+x.min,0);
+  let used=d==today?Math.max(sum(S.logs.filter(l=>l.date==d)),sum(S.tasks.filter(t=>t.done==d))):0;
+  let left=Math.max(0,info.cap-used);
+  while(used>0&&slots.length){const k=Math.min(used,slots[0][1]-slots[0][0]);slots[0][0]+=k;used-=k;if(slots[0][0]>=slots[0][1])slots.shift()}
+  for(const p of pend){
+   if(p.t.date>d||(info.mode=='manutencao'&&p.t.kind!='rev'))continue;
+   while(p.rem>0&&left>0&&slots.length){
+    const s=slots[0],k=Math.min(p.rem,left,s[1]-s[0]);
+    (out[d]=out[d]||[]).push({t:p.t,start:s[0],min:k});
+    s[0]+=k;p.rem-=k;left-=k;if(s[0]>=s[1])slots.shift();
+   }
+  }
+ }
+ return {days:out,unplaced:pend.filter(p=>p.rem>0).length};
+}
+function studied(S,item,date,uid){
+ item.st=Math.max(item.st,1);
+ if(!S.tasks.some(t=>t.item==item.id&&t.kind=='rev'))for(const k of [1,7,30])S.tasks.push({id:uid(),item:item.id,kind:'rev',k,date:add(date,k),min:S.cfg.rev});
+}
+function validBackup(b){
+ const f=fresh(),obj=x=>x&&typeof x=='object'&&!Array.isArray(x);
+ if(!obj(b)||b.app!='meus-estudos'||!obj(b.data))return null;
+ for(const k in f){const v=b.data[k];if(Array.isArray(f[k])?!Array.isArray(v)||!v.every(obj):!obj(v))return null}
+ const s={};for(const k in f)s[k]=b.data[k];
+ s.cfg={...f.cfg,...s.cfg};return s;
+}
+/*endcore*/
+const EDS=['ANPD','SEDF','SESDF','FNS'],ST=['Não visto','Estudado','Revisado','Dominado'],MODES={integral:'Integral',reduzido:'Reduzido',manutencao:'Manutenção',descanso:'Descanso'};
+const PAGES={inicio:'Início',calendario:'Calendário',revisoes:'Revisões',raiox:'Raio-X',ano:'O ano',editais:'Editais',comparativo:'Comparativo',erros:'Caderno de erros',cards:'Cards para Anki',rotina:'Minha rotina',backup:'Backup'};
+const MES='Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro'.split(' ');
+const $=s=>document.querySelector(s),v=id=>(document.getElementById(id)||{}).value?.trim()||'';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const now=()=>{const x=new Date();return new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const br=d=>d.split('-').reverse().join('/');
+let S=fresh(),page='inicio',sel=now(),month=sel.slice(0,7),ed='ANPD',col=null,dl=null,ready=false,mode='',note='',ask=null,pendingRestore=null,queue=Promise.resolve(),pend={};
+let run={start:0,acc:0,item:'',steps:[]};
+try{run=JSON.parse(localStorage.getItem('run'))||run}catch(e){}
+const keep=()=>{try{localStorage.setItem('run',JSON.stringify(run))}catch(e){}};
+function save(...keys){
+ if(!ready)return;
+ if(mode=='local'){try{localStorage.setItem('estudos',JSON.stringify(S))}catch(e){say('Não foi possível salvar. Baixe uma cópia em Backup.')}return}
+ for(const k of keys){const val=JSON.parse(JSON.stringify(S[k]));pend[k]=(pend[k]||0)+1;queue=queue.then(()=>col.doc(k).set({v:val})).catch(()=>say('Falha ao salvar na nuvem. Baixe uma cópia em Backup.')).finally(()=>pend[k]--)}
+}
+function say(t){note=t;const n=$('#note');if(n)n.textContent=t;return false}
+const elapsed=()=>run.acc+(run.start?Date.now()-run.start:0);
+const tm=ms=>{const s=ms/1000|0;return (s>=3600?(s/3600|0)+':':'')+String((s/60|0)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const item=id=>S.items.find(i=>i.id==id);
+const title=t=>(t.kind=='rev'?'Revisão D+'+t.k+': ':'Estudo: ')+(item(t.item)?.name||'tópico removido');
+const card=(t,b)=>`<section class="card">${t?`<h2>${t}</h2>`:''}${b}</section>`;
+const btn=(a,t,id='',c='')=>`<button type="button" class="${c}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
+const del=(k,id)=>btn('del',ask==k+id?'Confirmar exclusão':'Excluir',k+':'+id,'q');
+const inp=(id,l,type='text',val='',x='')=>`<label class="grow">${l}<input id="${id}" type="${type}" value="${esc(val)}" ${x}></label>`;
+const area=(id,l)=>`<label>${l}<textarea id="${id}" rows="2"></textarea></label>`;
+const pick=(id,l,opts,val='')=>`<label class="grow">${l}<select id="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}" ${k==val?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+const itemOpts=()=>[['','Escolher tópico'],...S.items.map(i=>[i.id,i.subj+': '+i.name])];
+const none=t=>`<p class="mute">${t}</p>`;
+const chips=()=>`<div class="row">${EDS.map(e=>`<button data-a="ed" data-id="${e}" aria-pressed="${e==ed}">${e}</button>`).join('')}</div>`;
+const stats=a=>{const q=a.reduce((n,l)=>n+l.q,0);return {q,min:a.reduce((n,l)=>n+l.min,0),pct:q?Math.round(a.reduce((n,l)=>n+l.a,0)/q*100):null}};
+const hours=m=>m?(m/60|0)+'h'+String(m%60).padStart(2,'0'):'—';
+function entry(e){return `<div class="row li"><span class="grow">${clock(e.start)}–${clock(e.start+e.min)} · ${esc(title(e.t))}${e.t.date<now()?`<br><span class="mute">prevista para ${br(e.t.date)}, replanejada</span>`:''}</span>${btn('done','Concluir',e.t.id)}</div>`}
+function dayCard(d){
+ const i=dayInfo(S,d),p=plan(S,now()),list=p.days[d]||[];
+ return card(d==now()?'Plano de hoje':'Dia '+br(d),
+ `<p class="mute">${MODES[i.mode]} · capacidade de ${i.cap} min${i.cap<i.lim?' (reduzida por compromissos)':''}</p>`+
+ i.comps.map(c=>`<div class="row li"><span class="grow">${c.start}–${c.end} · ${esc(c.title)}${c.weekly?' (semanal)':''}</span>${del('comp',c.id)}</div>`).join('')+
+ (list.map(entry).join('')||none(d<now()?'Dia passado.':'Nada planejado.'))+
+ (p.unplaced?`<p role="alert">${p.unplaced} atividade(s) não cabem na capacidade atual.</p>`:''));
+}
+const V={
+inicio(){const s=stats(S.logs),seen=S.items.length?Math.round(S.items.filter(i=>i.st).length/S.items.length*100)+'%':'—';
+ return [new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}),`<div>${btn('go','Iniciar sessão de estudos','estudar','p')}</div>`+card('',`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${[['Edital visto',seen],['Horas estudadas',hours(s.min)],['Acertos',s.pct==null?'—':s.pct+'%']].map(([l,x])=>`<div><p class="mute">${l}</p><p class="serif big">${x}</p>${x=='—'?'<p class="mute">ainda sem dados</p>':''}</div>`).join('')}</div>`)+dayCard(now())]},
+calendario(){const first=month+'-01',n=new Date(+month.slice(0,4),+month.slice(5),0).getDate(),p=plan(S,now()).days;
+ let g='Seg Ter Qua Qui Sex Sáb Dom'.split(' ').map(x=>`<span class="mute">${x}</span>`).join('')+'<span></span>'.repeat((dow(first)+6)%7);
+ for(let k=0;k<n;k++){const d=add(first,k);g+=`<button data-a="day" data-id="${d}" class="${p[d]||dayInfo(S,d).comps.length?'has':''}" aria-pressed="${d==sel}">${k+1}</button>`}
+ const i=dayInfo(S,sel),o=S.days[sel]||{};
+ return [MES[+month.slice(5)-1]+' de '+month.slice(0,4),card('',`<div class="row">${btn('month','Mês anterior',-1)}${btn('month','Próximo mês',1)}</div><div class="cal">${g}</div>`)+
+ card('Modo do dia',`<div class="row">${Object.entries(MODES).map(([k,t])=>`<button data-a="mode" data-id="${k}" aria-pressed="${k==i.mode}">${t}</button>`).join('')}</div><p class="mute">Integral ${S.cfg.wd} min em dia útil e ${S.cfg.sat} no sábado; reduzido ${S.cfg.red}; manutenção ${S.cfg.man} (só revisões).</p><div class="row">${inp('extra','Minutos extras que autorizo neste dia','number',o.extra||0,'min="0" max="600"')}${btn('extra','Autorizar')}</div>`)+
+ dayCard(sel)+
+ card('Novo compromisso',inp('ctitle','Título')+`<div class="row">${inp('cstart','Início','time')}${inp('cend','Fim','time')}</div><label style="flex-direction:row;align-items:center"><input type="checkbox" id="cweek"> Repetir toda semana</label>${btn('comp','Adicionar em '+br(sel),'','p')}`)+
+ card('Planejar estudo',pick('pitem','Tópico',itemOpts())+`<div class="row">${inp('pmin','Minutos','number',40,'min="5" max="600"')}${btn('plan','Planejar a partir de '+br(sel),'','p')}</div>${S.items.length?'':none('Cadastre tópicos em Editais primeiro.')}`)]},
+revisoes(){const p=S.tasks.filter(t=>t.kind=='rev'&&!t.done).sort((a,b)=>a.date.localeCompare(b.date));
+ return ['D+1, D+7 e D+30, calculadas a partir do dia do estudo.',[1,7,30].map(k=>card('D+'+k,p.filter(t=>t.k==k).map(t=>`<div class="row li"><span class="grow">${esc(item(t.item)?.name)}<br><span class="mute">${br(t.date)}${t.date<now()?' · atrasada':''}</span></span>${btn('done','Concluir',t.id)}</div>`).join('')||none('Nada agendado.'))).join('')]},
+raiox(){const subs=[...new Set(S.items.filter(i=>i.eds.includes(ed)).map(i=>i.subj))],goal=S.cfg.goal[ed];
+ const rows=subs.map(s=>({s,...stats(S.logs.filter(l=>l.subj==s))}));
+ const late=S.tasks.filter(t=>t.kind=='rev'&&!t.done&&t.date<=now()).length,unseen=S.items.filter(i=>i.eds.includes(ed)&&!i.st).length,low=rows.filter(r=>r.pct!=null&&(!goal||r.pct<goal)).sort((a,b)=>a.pct-b.pct)[0];
+ const todo=[late&&`Fazer ${late} revisão(ões) pendente(s).`,!subs.length&&'Cadastrar os tópicos deste edital.',!goal&&'Definir a meta de nota.',low&&`Praticar ${esc(low.s)} (${low.pct}% de acertos).`,unseen&&`${unseen} tópico(s) ainda não visto(s).`].filter(Boolean);
+ return ['Só o que você registrou.',chips()+card('Desempenho por matéria',subs.length?`<table><tr><th>Matéria</th><th>Questões</th><th>Acertos</th><th>Meta</th></tr>${rows.map(r=>`<tr><td>${esc(r.s)}</td><td>${r.q||'—'}</td><td>${r.pct==null?'—':r.pct+'%'}</td><td>${goal?goal+'%':'—'}</td></tr>`).join('')}</table>`:none('Ainda sem dados.'))+card('Meta de nota',`<div class="row">${inp('goal','Meta de acertos (%)','number',goal||'','min="1" max="100"')}${btn('goal','Salvar meta')}</div>`)+card('O que fazer agora',todo.map(t=>`<p class="li">${t}</p>`).join('')||none('Nada pendente.'))]},
+ano(){const y=+now().slice(0,4)+(now().slice(5,7)=='12'?1:0),list=st=>S.dates.filter(x=>x.status==st).sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="row li"><span class="grow">${br(x.date)} · ${x.ed} · ${esc(x.label)}${x.src?`<br><span class="mute">Fonte: ${esc(x.src)}</span>`:''}</span>${del('dates',x.id)}</div>`).join('')||none('Nenhuma.');
+ return [y+', mês a mês',card('Datas oficialmente confirmadas',list('confirmada'))+card('Datas estimadas',list('estimada'))+card('Nova data',`<div class="row">${pick('ded','Concurso',EDS.map(e=>[e,e]))}${pick('dst','Situação',[['estimada','Estimada'],['confirmada','Confirmada']])}</div>${inp('dlabel','O que acontece')}${inp('dday','Data','date')}${inp('dsrc','Fonte oficial (obrigatória se confirmada)')}${btn('date','Adicionar data','','p')}`)+
+ card('Fases',MES.map((m,k)=>{const key=y+'-'+String(k+1).padStart(2,'0');return `<div class="row li"><span class="grow serif">${m}</span><select data-phase="${key}" aria-label="Fase de ${m}">${['','Base','Aprofundamento','Revisão','Reta final'].map(f=>`<option value="${f}" ${S.cfg.phases[key]==f?'selected':''}>${f||'sem fase'}</option>`).join('')}</select></div>`}).join(''))]},
+editais(){const l=S.items.filter(i=>i.eds.includes(ed)).sort((a,b)=>a.subj.localeCompare(b.subj));
+ return ['Estudado, revisado, dominado.',chips()+card('Tópicos',l.map(i=>`<div class="li"><p><strong>${esc(i.subj)}</strong>: ${esc(i.name)}</p><div class="row">${[1,2,3].map(n=>`<button data-a="st" data-id="${i.id}:${n}" aria-pressed="${i.st==n}">${ST[n]}</button>`).join('')}${del('items',i.id)}</div></div>`).join('')||none('Ainda sem itens.'))+card('Adicionar item',inp('isubj','Matéria')+inp('iname','Tópico')+`<div class="row">${EDS.map(e=>`<label style="flex-direction:row;align-items:center;min-height:44px"><input type="checkbox" class="ied" value="${e}" ${e==ed?'checked':''}> ${e}</label>`).join('')}</div>${btn('item','Adicionar item','','p')}`)]},
+comparativo(){const subs=[...new Set(S.items.map(i=>i.subj))];
+ return ['Matéria por matéria. ● cai · – não consta · ○ edital ainda sem itens',card('',subs.length?`<table><tr><th>Matéria</th>${EDS.map(e=>`<th>${e}</th>`).join('')}</tr>${subs.map(s=>`<tr><td>${esc(s)}</td>${EDS.map(e=>`<td>${S.items.some(i=>i.subj==s&&i.eds.includes(e))?'●':S.items.some(i=>i.eds.includes(e))?'–':'○'}</td>`).join('')}</tr>`).join('')}</table>`:none('Ainda sem dados.'))]},
+erros(){const T=['Conteúdo','Interpretação','Atenção'];
+ return ['Anote o erro e por que ele aconteceu.',card('Registrar erro',inp('esubj','Matéria')+inp('etop','Assunto')+inp('ebank','Banca')+area('ewrong','O que eu errei')+area('eright','O que é o certo')+pick('ecat','Tipo de erro',T.map(t=>[t,t]))+btn('err','Salvar erro','','p'))+T.map(t=>{const l=S.errs.filter(x=>x.cat==t);return card(t+' ('+l.length+')',l.map(x=>`<div class="li"><p><strong>${esc(x.subj)}</strong> ${esc(x.top)} <span class="mute">${esc(x.bank)}</span></p><p>Errei: ${esc(x.wrong)}</p><p>Certo: ${esc(x.right)}</p>${del('errs',x.id)}</div>`).join('')||none('Ainda sem erros.'))}).join('')]},
+cards(){return ['Escreva aqui e leve para o Anki.',card('Novo card',inp('ksubj','Matéria')+area('kf','Frente')+area('kb','Verso')+btn('card','Salvar card','','p'))+card('Meus cards',S.cards.map(c=>`<div class="li"><p><strong>${esc(c.f)}</strong></p><p class="mute">${esc(c.b)}</p>${del('cards',c.id)}</div>`).join('')||none('Nenhum card ainda.'))+(S.cards.length?`<div>${btn('anki','Exportar para Anki (.txt)')}</div>`:'')]},
+rotina(){const c=S.cfg;return ['Doutorado de manhã, concurso à tarde.',card('Horários e capacidade',[['wd','Dia útil'],['sat','Sábado']].map(([k,l])=>`<div class="row">${inp(k+'T',l+', início','time',c[k+'T'])}${inp(k,'Minutos','number',c[k],'min="0" max="600"')}</div>`).join('')+`<div class="row">${inp('sunT','Domingo (manutenção opcional), início','time',c.sunT)}</div><div class="row">${inp('red','Reduzido (min)','number',c.red,'min="0"')}${inp('man','Manutenção (min)','number',c.man,'min="0"')}${inp('rev','Cada revisão (min)','number',c.rev,'min="5"')}</div>${btn('cfg','Salvar rotina','','p')}`)+card('Sessão da tarde, 1h30','<p class="li">1. Revisões (D+1, D+7, D+30): 20 min</p><p class="li">2. Conteúdo novo ou lei seca: 40 min</p><p class="li">3. Questões e caderno de erros: 25 min</p><p class="li">4. Fechamento e Anki: 5 min</p>')]},
+backup(){return ['Seus dados são seus.',card('Baixar cópia',none(mode=='local'?'Os dados estão salvos só neste navegador.':'Os dados estão salvos na sua conta.')+btn('export','Baixar cópia de segurança','','p')+'<textarea id="out" rows="4" hidden aria-label="Cópia em texto"></textarea>')+card('Restaurar cópia','<label>Arquivo .json<input type="file" id="file" accept=".json,application/json"></label>'+area('paste','Ou cole o conteúdo da cópia')+btn('check','Conferir cópia colada')+(pendingRestore?`<p role="alert">A cópia tem ${pendingRestore.items.length} tópicos, ${pendingRestore.logs.length} sessões, ${pendingRestore.errs.length} erros e ${pendingRestore.cards.length} cards. Restaurar substitui os dados atuais.</p>${btn('restore','Substituir meus dados','','p')}`:''))]},
+estudar(){const c=['Revisões programadas · 20 min','Conteúdo novo ou lei seca · 40 min','Questões e caderno de erros · 25 min','Fechamento e Anki · 5 min'];
+ return ['Modo foco.',card('',pick('sitem','Matéria e tópico',itemOpts(),run.item)+(S.items.length?'':`<a href="#editais">Cadastrar um tópico</a>`)+`<p class="serif" id="timer" role="timer" style="font-size:64px;text-align:center">${tm(elapsed())}</p><div class="row">${btn('toggle',run.start?'Pausar':run.acc?'Retomar':'Iniciar','','grow p')}${btn('stop','Encerrar','','grow')}</div>`)+card('Passos',c.map((t,k)=>`<label style="flex-direction:row;align-items:center;min-height:44px"><input type="checkbox" data-step="${k}" ${run.steps[k]?'checked':''}> ${t}</label>`).join(''))+card('Registro',`<div class="row">${inp('sq','Questões','number',run.q||'','min="0" data-run="q"')}${inp('sa','Acertos','number',run.a||'','min="0" data-run="a"')}</div>${inp('smin','Minutos (vazio usa o cronômetro)','number',run.m||'','min="1" data-run="m"')}<a href="#erros">Registrar um erro</a>${btn('finish','Concluir sessão','','p')}<p class="mute">Salva o registro e agenda a revisão D+1.</p>`)]}
+};
+function render(){
+ page=location.hash.slice(1);if(!V[page])page='inicio';
+ const [sub,body]=V[page](),name=page=='estudar'?'Sessão da tarde':page=='inicio'?'Olá. Vamos estudar?':PAGES[page];
+ const link=k=>`<a href="#${k}" ${k==page?'aria-current="page"':''}>${PAGES[k]}</a>`;
+ $('#root').innerHTML=`<div class="app ${page=='estudar'?'focus':''}" id="app"><nav class="side" aria-label="Menu principal"><p class="serif" style="font-size:19px;padding:0 12px 16px">Meus estudos</p>${Object.keys(PAGES).map(link).join('')}</nav><main><div class="wrap"><header><h1>${name}</h1><p class="mute">${sub}</p></header>${page=='estudar'?'<a href="#inicio">Sair do modo foco</a>':''}<p id="note" role="status">${esc(note)}</p>${body}</div></main><div class="shade" data-a="menu"></div><nav class="sheet" aria-label="Mais telas">${['raiox','ano','rotina','editais','erros','cards','comparativo','backup'].map(link).join('')}</nav><nav class="bar" aria-label="Menu inferior">${link('inicio')}${link('calendario')}<button class="p" data-a="go" data-id="estudar">Estudar</button>${link('revisoes')}<button class="q" data-a="menu" aria-expanded="false">Mais</button></nav></div>`;
+}
+const num=(id,max=600)=>Math.min(max,Math.max(0,Math.round(+v(id)||0)));
+const A={
+go:id=>location.hash=id,
+menu:()=>{const o=$('#app').classList.toggle('open');$('.bar [data-a=menu]').setAttribute('aria-expanded',o)},
+ed:id=>ed=id,day:id=>sel=id,
+month:n=>{const d=new Date(month+'-15T12:00Z');d.setUTCMonth(d.getUTCMonth()+ +n);month=d.toISOString().slice(0,7);sel=month+'-01'},
+mode:m=>{S.days[sel]={...S.days[sel],mode:m};save('days')},
+extra:()=>{S.days[sel]={...S.days[sel],extra:num('extra')};save('days');say('Limite do dia atualizado.')},
+comp:()=>{const c={id:uid(),date:sel,title:v('ctitle'),start:v('cstart'),end:v('cend'),weekly:$('#cweek').checked};if(!c.title||!c.start||!(c.end>c.start))return say('Preencha título e um horário de fim depois do início.');S.comp.push(c);save('comp');say('Compromisso salvo. O plano foi recalculado.')},
+plan:()=>{if(!v('pitem')||!num('pmin'))return say('Escolha o tópico e os minutos.');S.tasks.push({id:uid(),item:v('pitem'),kind:'est',date:sel<now()?now():sel,min:num('pmin')});save('tasks');say('Estudo planejado.')},
+done:id=>{const t=S.tasks.find(x=>x.id==id);if(!t)return;t.done=now();const i=item(t.item);if(i){if(t.kind=='rev')i.st=Math.max(i.st,2);else studied(S,i,now(),uid)}save('tasks','items')},
+st:x=>{const [id,n]=x.split(':'),i=item(id);if(i.st==+n){i.st=+n-1;if(!i.st)S.tasks=S.tasks.filter(t=>t.item!=id||t.done||t.kind!='rev')}else{studied(S,i,now(),uid);i.st=+n}save('items','tasks')},
+item:()=>{const eds=[...document.querySelectorAll('.ied:checked')].map(x=>x.value);if(!v('isubj')||!v('iname')||!eds.length)return say('Informe matéria, tópico e ao menos um concurso.');S.items.push({id:uid(),subj:v('isubj'),name:v('iname'),eds,st:0});save('items')},
+del:x=>{const [k,id]=x.split(':');if(ask!=k+id){ask=k+id;return}ask=null;S[k]=S[k].filter(o=>o.id!=id);save(k);if(k=='items'){S.tasks=S.tasks.filter(t=>t.item!=id);save('tasks')}},
+goal:()=>{S.cfg.goal={...S.cfg.goal,[ed]:num('goal',100)};save('cfg');say('Meta salva.')},
+date:()=>{const d={id:uid(),ed:v('ded'),status:v('dst'),label:v('dlabel'),date:v('dday'),src:v('dsrc')};if(!d.label||!d.date)return say('Informe o que acontece e a data.');if(d.status=='confirmada'&&!d.src)return say('Para confirmar, informe a fonte oficial.');S.dates.push(d);save('dates')},
+cfg:()=>{const c={...S.cfg};for(const k of ['wd','sat','red','man','rev'])c[k]=num(k);c.rev=Math.max(5,c.rev);for(const k of ['wdT','satT','sunT'])c[k]=v(k)||c[k];S.cfg=c;save('cfg');say('Rotina salva. O plano foi recalculado.')},
+err:()=>{if(!v('ewrong'))return say('Descreva o que você errou.');S.errs.push({id:uid(),subj:v('esubj'),top:v('etop'),bank:v('ebank'),wrong:v('ewrong'),right:v('eright'),cat:v('ecat')});save('errs');say('Erro salvo.')},
+card:()=>{if(!v('kf')||!v('kb'))return say('Preencha frente e verso.');S.cards.push({id:uid(),subj:v('ksubj'),f:v('kf'),b:v('kb')});save('cards')},
+toggle:()=>{if(run.start){run.acc=elapsed();run.start=0}else run.start=Date.now();keep()},
+stop:()=>{run.acc=elapsed();run.start=0;keep();say('Cronômetro encerrado. Confira o registro e conclua a sessão.')},
+finish:()=>{const i=item(run.item),min=+run.m>0?Math.round(+run.m):Math.round(elapsed()/6e4),q=+run.q||0,a=+run.a||0;
+ if(!i)return say('Escolha o tópico.');if(min<1)return say('Registre ao menos 1 minuto.');if(a>q||a<0)return say('Acertos não podem passar do total de questões.');
+ S.logs.push({id:uid(),date:now(),min,item:i.id,subj:i.subj,q,a});
+ let left=min;for(const t of S.tasks)if(left>0&&!t.done&&t.kind=='est'&&t.item==i.id){const k=Math.min(left,t.min);left-=k;if(k>=t.min)t.done=now();else t.min-=k}
+ studied(S,i,now(),uid);save('logs','tasks','items');run={start:0,acc:0,item:'',steps:[]};keep();say('Sessão registrada.');location.hash='inicio'},
+export:async()=>file('meus-estudos-'+now()+'.json',JSON.stringify({app:'meus-estudos',data:S})),
+anki:()=>file('cards-anki.txt',S.cards.map(c=>[c.f,c.b,c.subj].map(x=>String(x).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n')),
+check:()=>preview(v('paste')),
+restore:()=>{S=pendingRestore;pendingRestore=null;save(...Object.keys(S));say('Cópia restaurada.')}
+};
+async function file(filename,data){
+ try{if(!dl)throw 0;await dl.save({filename,data});say('Arquivo entregue para download.')}
+ catch(e){const o=$('#out');if(o){o.hidden=false;o.value=data;o.select()}say(o?'Não foi possível baixar. Copie o texto abaixo e guarde em um arquivo .json.':'Não foi possível baixar o arquivo.')}
+}
+function preview(text){try{pendingRestore=validBackup(JSON.parse(text))}catch(e){pendingRestore=null}say(pendingRestore?'Cópia válida. Confirme abaixo.':'Arquivo inválido. Nada foi alterado.');render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!ready)return;const a=b.dataset.a;note='';if(a!='del')ask=null;if(A[a](b.dataset.id)===false)return;
+ if(!['menu','go','export','anki','check'].includes(a)){const y=scrollY;render();scrollTo(0,y)}});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id=='file'&&t.files[0])t.files[0].text().then(preview);
+ if(t.dataset.phase){S.cfg.phases={...S.cfg.phases,[t.dataset.phase]:t.value};save('cfg')}
+ if(t.id=='sitem'){run.item=t.value;keep()}
+ if(t.dataset.step){run.steps[t.dataset.step]=t.checked;keep()}});
+document.addEventListener('input',e=>{const k=e.target.dataset.run;if(k){run[k]=e.target.value;keep()}});
+addEventListener('hashchange',()=>{if(ready){if(location.hash!='#inicio')note='';render();scrollTo(0,0)}});
+setInterval(()=>{const t=$('#timer');if(t)t.textContent=tm(elapsed())},1000);
+(async()=>{
+ const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+ use('downloads').then(x=>dl=x);
+ const db=await use('db'),user=await use('user'),id=db&&user?await user.id():null;
+ if(!id){mode='local';try{const s=localStorage.getItem('estudos');if(s)S={...fresh(),...JSON.parse(s)}}catch(e){note='Não foi possível ler os dados deste navegador.'}ready=true;render();return}
+ col=db.collection('data/users/'+id);
+ const fail=()=>{if(!ready)$('#root').innerHTML='<p style="padding:32px">Não foi possível carregar seus dados. Nada foi apagado. Recarregue a página.</p>'};
+ const timer=setTimeout(fail,10000);
+ col.onSnapshot(snap=>{
+  if(snap.metadata?.fromCache)return;
+  clearTimeout(timer);
+  snap.docs.forEach(d=>{if(d.id in S&&!pend[d.id]){const x=d.data().v;S[d.id]=d.id=='cfg'?{...fresh().cfg,...x}:JSON.parse(JSON.stringify(x))}});
+  const first=!ready;ready=true;
+  if(first||!document.activeElement?.matches('input,textarea,select'))render();
+ },fail);
+})();
+</script>
+</body>
+</html>
