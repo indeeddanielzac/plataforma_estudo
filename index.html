@@ -89,7 +89,7 @@ function plan(S,today,horizon=400){
 }
 function studied(S,item,date,uid){
  item.st=Math.max(item.st,1);
- if(!S.tasks.some(t=>t.item==item.id&&t.kind=='rev'))for(const k of [1,7,30])S.tasks.push({id:uid(),item:item.id,kind:'rev',k,date:add(date,k),min:S.cfg.rev});
+ if(!S.tasks.some(t=>t.item==item.id&&t.kind=='rev'))for(const k of [1,7,30])S.tasks.push({id:item.id+'-r'+k,item:item.id,kind:'rev',k,date:add(date,k),min:S.cfg.rev});
 }
 function validBackup(b){
  const f=fresh(),obj=x=>x&&typeof x=='object'&&!Array.isArray(x);
@@ -97,6 +97,23 @@ function validBackup(b){
  for(const k in f){const v=b.data[k];if(Array.isArray(f[k])?!Array.isArray(v)||!v.every(obj):!obj(v))return null}
  const s={};for(const k in f)s[k]=b.data[k];
  s.cfg={...f.cfg,...s.cfg};return s;
+}
+const canon=x=>JSON.stringify(x,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
+const eq=(a,b)=>canon(a)===canon(b);
+const byId=a=>Array.isArray(a)&&a.every(x=>x&&x.id!==undefined);
+function merge(b,l,r){
+ if(eq(l,b))return r;
+ if(eq(r,b)||eq(l,r))return l;
+ if(byId(l)&&byId(r)){
+  const m=a=>new Map((byId(a)?a:[]).map(x=>[x.id,x])),B=m(b),L=m(l),R=m(r);
+  return [...new Set([...R.keys(),...L.keys()])].map(id=>merge(B.get(id),L.get(id),R.get(id))).filter(x=>x!==undefined);
+ }
+ const obj=x=>x&&typeof x=='object'&&!Array.isArray(x);
+ if(obj(l)&&obj(r)){
+  const o={};for(const k of new Set([...Object.keys(r),...Object.keys(l)])){const v=merge(b?.[k],l[k],r[k]);if(v!==undefined)o[k]=v}
+  return o;
+ }
+ return b===undefined?r:l;
 }
 /*endcore*/
 const EDS=['ANPD','SEDF','SESDF','FNS'],ST=['Não visto','Estudado','Revisado','Dominado'],MODES={integral:'Integral',reduzido:'Reduzido',manutencao:'Manutenção',descanso:'Descanso'};
@@ -107,14 +124,59 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const now=()=>{const x=new Date();return new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const br=d=>d.split('-').reverse().join('/');
-let S=fresh(),page='inicio',sel=now(),month=sel.slice(0,7),ed='ANPD',col=null,dl=null,ready=false,mode='',note='',ask=null,pendingRestore=null,queue=Promise.resolve(),pend={};
+let S=fresh(),page='inicio',sel=now(),month=sel.slice(0,7),ed='ANPD',col=null,dl=null,ready=false,note='',ask=null,pendingRestore=null;
+let user=null,fb=null,base,status='',busy=false,again=false,timer=0;
 let run={start:0,acc:0,item:'',steps:[]};
 try{run=JSON.parse(localStorage.getItem('run'))||run}catch(e){}
 const keep=()=>{try{localStorage.setItem('run',JSON.stringify(run))}catch(e){}};
-function save(...keys){
- if(!ready)return;
- if(mode=='local'){try{localStorage.setItem('estudos',JSON.stringify(S))}catch(e){say('Não foi possível salvar. Baixe uma cópia em Backup.')}return}
- for(const k of keys){const val=JSON.parse(JSON.stringify(S[k]));pend[k]=(pend[k]||0)+1;queue=queue.then(()=>col.doc(k).set({v:val})).catch(()=>say('Falha ao salvar na nuvem. Baixe uma cópia em Backup.')).finally(()=>pend[k]--)}
+function cache(){
+ try{localStorage.setItem('estudos',JSON.stringify(S));if(user)localStorage.setItem('estudos-sync',JSON.stringify({uid:user.uid,base}))}
+ catch(e){say('Não foi possível salvar neste aparelho. Baixe uma cópia em Backup.')}
+}
+function save(){cache();clearTimeout(timer);timer=setTimeout(sync,600)}
+function setStatus(t){status=t;const n=$('#sync');if(n)n.textContent=t}
+const typing=()=>document.activeElement?.matches('input:not([type=checkbox]),textarea,select');
+async function sync(){
+ if(!user||!fb)return;
+ if(busy){again=true;return}
+ if(!navigator.onLine)return setStatus('Sem internet: salvo neste aparelho');
+ busy=true;setStatus('Sincronizando…');
+ const u=user,sent=JSON.parse(JSON.stringify(S)),b=base;
+ try{
+  const ref=fb.doc(fb.db,'usuarios',u.uid);
+  const merged=await fb.runTransaction(fb.db,async tx=>{
+   const d=await tx.get(ref),remote=d.exists()?JSON.parse(d.data().state):undefined;
+   const m=remote?merge(b,sent,remote):sent;
+   if(!remote||!eq(m,remote))tx.set(ref,{state:JSON.stringify(m),updatedAt:Date.now()});
+   return m;
+  });
+  if(user!==u)return;
+  const next={...fresh(),...merge(sent,JSON.parse(JSON.stringify(S)),merged)},changed=!eq(next,S);
+  base=JSON.parse(JSON.stringify(merged));S=next;cache();setStatus('Sincronizado');
+  if(!eq(S,base))again=true;
+  if(changed&&!typing())render();
+ }catch(e){setStatus(e.code=='permission-denied'?'Esta conta não tem permissão':'Não sincronizado: salvo neste aparelho')}
+ finally{busy=false;if(again){again=false;save()}}
+}
+async function connect(){
+ if(fb)return;
+ try{
+  const v='https://www.gstatic.com/firebasejs/13.4.0/firebase-';
+  const [A1,Au,F]=await Promise.all(['app','auth','firestore'].map(n=>import(v+n+'.js')));
+  const app=A1.initializeApp({apiKey:"AIzaSyBl1YSuPPmEI-FqTNOjMTXmndYvK1pE28k",authDomain:"plataforma-estudos-bdd2c.firebaseapp.com",projectId:"plataforma-estudos-bdd2c",storageBucket:"plataforma-estudos-bdd2c.firebasestorage.app",messagingSenderId:"346309330090",appId:"1:346309330090:web:7913e09188fa224badbcd3"});
+  fb={...Au,...F,auth:Au.getAuth(app),db:F.getFirestore(app)};
+  let stop=null;
+  fb.onAuthStateChanged(fb.auth,u=>{
+   stop?.();stop=null;user=u;base=undefined;
+   if(u){
+    try{const m=JSON.parse(localStorage.getItem('estudos-sync'));if(m&&m.uid==u.uid)base=m.base}catch(e){}
+    stop=fb.onSnapshot(fb.doc(fb.db,'usuarios',u.uid),d=>{if(!d.metadata.fromCache&&!d.metadata.hasPendingWrites&&(!d.exists()||!base||!eq(JSON.parse(d.data().state),base)))sync()},
+     e=>setStatus(e.code=='permission-denied'?'Esta conta não tem permissão':'Sincronização indisponível'));
+    sync();
+   }else status='';
+   if(!typing())render();
+  });
+ }catch(e){setStatus('Sem conexão com a nuvem')}
 }
 function say(t){note=t;const n=$('#note');if(n)n.textContent=t;return false}
 const elapsed=()=>run.acc+(run.start?Date.now()-run.start:0);
@@ -171,7 +233,7 @@ erros(){const T=['Conteúdo','Interpretação','Atenção'];
  return ['Anote o erro e por que ele aconteceu.',card('Registrar erro',inp('esubj','Matéria')+inp('etop','Assunto')+inp('ebank','Banca')+area('ewrong','O que eu errei')+area('eright','O que é o certo')+pick('ecat','Tipo de erro',T.map(t=>[t,t]))+btn('err','Salvar erro','','p'))+T.map(t=>{const l=S.errs.filter(x=>x.cat==t);return card(t+' ('+l.length+')',l.map(x=>`<div class="li"><p><strong>${esc(x.subj)}</strong> ${esc(x.top)} <span class="mute">${esc(x.bank)}</span></p><p>Errei: ${esc(x.wrong)}</p><p>Certo: ${esc(x.right)}</p>${del('errs',x.id)}</div>`).join('')||none('Ainda sem erros.'))}).join('')]},
 cards(){return ['Escreva aqui e leve para o Anki.',card('Novo card',inp('ksubj','Matéria')+area('kf','Frente')+area('kb','Verso')+btn('card','Salvar card','','p'))+card('Meus cards',S.cards.map(c=>`<div class="li"><p><strong>${esc(c.f)}</strong></p><p class="mute">${esc(c.b)}</p>${del('cards',c.id)}</div>`).join('')||none('Nenhum card ainda.'))+(S.cards.length?`<div>${btn('anki','Exportar para Anki (.txt)')}</div>`:'')]},
 rotina(){const c=S.cfg;return ['Doutorado de manhã, concurso à tarde.',card('Horários e capacidade',[['wd','Dia útil'],['sat','Sábado']].map(([k,l])=>`<div class="row">${inp(k+'T',l+', início','time',c[k+'T'])}${inp(k,'Minutos','number',c[k],'min="0" max="600"')}</div>`).join('')+`<div class="row">${inp('sunT','Domingo (manutenção opcional), início','time',c.sunT)}</div><div class="row">${inp('red','Reduzido (min)','number',c.red,'min="0"')}${inp('man','Manutenção (min)','number',c.man,'min="0"')}${inp('rev','Cada revisão (min)','number',c.rev,'min="5"')}</div>${btn('cfg','Salvar rotina','','p')}`)+card('Sessão da tarde, 1h30','<p class="li">1. Revisões (D+1, D+7, D+30): 20 min</p><p class="li">2. Conteúdo novo ou lei seca: 40 min</p><p class="li">3. Questões e caderno de erros: 25 min</p><p class="li">4. Fechamento e Anki: 5 min</p>')]},
-backup(){return ['Seus dados são seus.',card('Baixar cópia',none(mode=='local'?'Os dados estão salvos só neste navegador.':'Os dados estão salvos na sua conta.')+btn('export','Baixar cópia de segurança','','p')+'<textarea id="out" rows="4" hidden aria-label="Cópia em texto"></textarea>')+card('Restaurar cópia','<label>Arquivo .json<input type="file" id="file" accept=".json,application/json"></label>'+area('paste','Ou cole o conteúdo da cópia')+btn('check','Conferir cópia colada')+(pendingRestore?`<p role="alert">A cópia tem ${pendingRestore.items.length} tópicos, ${pendingRestore.logs.length} sessões, ${pendingRestore.errs.length} erros e ${pendingRestore.cards.length} cards. Restaurar substitui os dados atuais.</p>${btn('restore','Substituir meus dados','','p')}`:''))]},
+backup(){return ['Seus dados são seus.',card('Baixar cópia',none(user?'Os dados ficam neste aparelho e na sua conta Google.':'Os dados estão salvos só neste aparelho. Entre com Google para sincronizar.')+btn('export','Baixar cópia de segurança','','p')+'')+card('Restaurar cópia','<label>Arquivo .json<input type="file" id="file" accept=".json,application/json"></label>'+area('paste','Ou cole o conteúdo da cópia')+btn('check','Conferir cópia colada')+(pendingRestore?`<p role="alert">A cópia tem ${pendingRestore.items.length} tópicos, ${pendingRestore.logs.length} sessões, ${pendingRestore.errs.length} erros e ${pendingRestore.cards.length} cards. Restaurar substitui os dados atuais.</p>${btn('restore','Substituir meus dados','','p')}`:''))]},
 estudar(){const c=['Revisões programadas · 20 min','Conteúdo novo ou lei seca · 40 min','Questões e caderno de erros · 25 min','Fechamento e Anki · 5 min'];
  return ['Modo foco.',card('',pick('sitem','Matéria e tópico',itemOpts(),run.item)+(S.items.length?'':`<a href="#editais">Cadastrar um tópico</a>`)+`<p class="serif" id="timer" role="timer" style="font-size:64px;text-align:center">${tm(elapsed())}</p><div class="row">${btn('toggle',run.start?'Pausar':run.acc?'Retomar':'Iniciar','','grow p')}${btn('stop','Encerrar','','grow')}</div>`)+card('Passos',c.map((t,k)=>`<label style="flex-direction:row;align-items:center;min-height:44px"><input type="checkbox" data-step="${k}" ${run.steps[k]?'checked':''}> ${t}</label>`).join(''))+card('Registro',`<div class="row">${inp('sq','Questões','number',run.q||'','min="0" data-run="q"')}${inp('sa','Acertos','number',run.a||'','min="0" data-run="a"')}</div>${inp('smin','Minutos (vazio usa o cronômetro)','number',run.m||'','min="1" data-run="m"')}<a href="#erros">Registrar um erro</a>${btn('finish','Concluir sessão','','p')}<p class="mute">Salva o registro e agenda a revisão D+1.</p>`)]}
 };
@@ -179,7 +241,7 @@ function render(){
  page=location.hash.slice(1);if(!V[page])page='inicio';
  const [sub,body]=V[page](),name=page=='estudar'?'Sessão da tarde':page=='inicio'?'Olá. Vamos estudar?':PAGES[page];
  const link=k=>`<a href="#${k}" ${k==page?'aria-current="page"':''}>${PAGES[k]}</a>`;
- $('#root').innerHTML=`<div class="app ${page=='estudar'?'focus':''}" id="app"><nav class="side" aria-label="Menu principal"><p class="serif" style="font-size:19px;padding:0 12px 16px">Meus estudos</p>${Object.keys(PAGES).map(link).join('')}</nav><main><div class="wrap"><header><h1>${name}</h1><p class="mute">${sub}</p></header>${page=='estudar'?'<a href="#inicio">Sair do modo foco</a>':''}<p id="note" role="status">${esc(note)}</p>${body}</div></main><div class="shade" data-a="menu"></div><nav class="sheet" aria-label="Mais telas">${['raiox','ano','rotina','editais','erros','cards','comparativo','backup'].map(link).join('')}</nav><nav class="bar" aria-label="Menu inferior">${link('inicio')}${link('calendario')}<button class="p" data-a="go" data-id="estudar">Estudar</button>${link('revisoes')}<button class="q" data-a="menu" aria-expanded="false">Mais</button></nav></div>`;
+ $('#root').innerHTML=`<div class="app ${page=='estudar'?'focus':''}" id="app"><nav class="side" aria-label="Menu principal"><p class="serif" style="font-size:19px;padding:0 12px 16px">Meus estudos</p>${Object.keys(PAGES).map(link).join('')}</nav><main><div class="wrap"><div class="row" style="justify-content:flex-end;font-size:12px"><span class="mute" id="sync" role="status">${esc(status)}</span>${user?`<span class="mute">${esc(user.email)}</span>${btn('logout','Sair','','q')}`:btn('login','Entrar com Google','','q')}</div><header><h1>${name}</h1><p class="mute">${sub}</p></header>${page=='estudar'?'<a href="#inicio">Sair do modo foco</a>':''}<p id="note" role="status">${esc(note)}</p>${body}</div></main><div class="shade" data-a="menu"></div><nav class="sheet" aria-label="Mais telas">${['raiox','ano','rotina','editais','erros','cards','comparativo','backup'].map(link).join('')}</nav><nav class="bar" aria-label="Menu inferior">${link('inicio')}${link('calendario')}<button class="p" data-a="go" data-id="estudar">Estudar</button>${link('revisoes')}<button class="q" data-a="menu" aria-expanded="false">Mais</button></nav></div>`;
 }
 const num=(id,max=600)=>Math.min(max,Math.max(0,Math.round(+v(id)||0)));
 const A={
@@ -207,18 +269,19 @@ finish:()=>{const i=item(run.item),min=+run.m>0?Math.round(+run.m):Math.round(el
  S.logs.push({id:uid(),date:now(),min,item:i.id,subj:i.subj,q,a});
  let left=min;for(const t of S.tasks)if(left>0&&!t.done&&t.kind=='est'&&t.item==i.id){const k=Math.min(left,t.min);left-=k;if(k>=t.min)t.done=now();else t.min-=k}
  studied(S,i,now(),uid);save('logs','tasks','items');run={start:0,acc:0,item:'',steps:[]};keep();say('Sessão registrada.');location.hash='inicio'},
-export:async()=>file('meus-estudos-'+now()+'.json',JSON.stringify({app:'meus-estudos',data:S})),
+export:()=>file('meus-estudos-'+now()+'.json',JSON.stringify({app:'meus-estudos',data:S})),
 anki:()=>file('cards-anki.txt',S.cards.map(c=>[c.f,c.b,c.subj].map(x=>String(x).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n')),
 check:()=>preview(v('paste')),
-restore:()=>{S=pendingRestore;pendingRestore=null;save(...Object.keys(S));say('Cópia restaurada.')}
+login:()=>{if(!fb){connect();return say('Conectando à nuvem. Toque novamente em instantes.')}fb.signInWithPopup(fb.auth,new fb.GoogleAuthProvider()).catch(e=>say('Não foi possível entrar ('+e.code+').'))},
+ logout:()=>{fb.signOut(fb.auth)},
+ restore:()=>{S=pendingRestore;pendingRestore=null;save();say('Cópia restaurada.')}
 };
-async function file(filename,data){
- try{if(!dl)throw 0;await dl.save({filename,data});say('Arquivo entregue para download.')}
- catch(e){const o=$('#out');if(o){o.hidden=false;o.value=data;o.select()}say(o?'Não foi possível baixar. Copie o texto abaixo e guarde em um arquivo .json.':'Não foi possível baixar o arquivo.')}
+function file(filename,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);say('Arquivo baixado.')
 }
 function preview(text){try{pendingRestore=validBackup(JSON.parse(text))}catch(e){pendingRestore=null}say(pendingRestore?'Cópia válida. Confirme abaixo.':'Arquivo inválido. Nada foi alterado.');render()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!ready)return;const a=b.dataset.a;note='';if(a!='del')ask=null;if(A[a](b.dataset.id)===false)return;
- if(!['menu','go','export','anki','check'].includes(a)){const y=scrollY;render();scrollTo(0,y)}});
+ if(!['menu','go','export','anki','check','login','logout'].includes(a)){const y=scrollY;render();scrollTo(0,y)}});
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id=='file'&&t.files[0])t.files[0].text().then(preview);
  if(t.dataset.phase){S.cfg.phases={...S.cfg.phases,[t.dataset.phase]:t.value};save('cfg')}
@@ -227,22 +290,11 @@ document.addEventListener('change',e=>{const t=e.target;
 document.addEventListener('input',e=>{const k=e.target.dataset.run;if(k){run[k]=e.target.value;keep()}});
 addEventListener('hashchange',()=>{if(ready){if(location.hash!='#inicio')note='';render();scrollTo(0,0)}});
 setInterval(()=>{const t=$('#timer');if(t)t.textContent=tm(elapsed())},1000);
-(async()=>{
- const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
- use('downloads').then(x=>dl=x);
- const db=await use('db'),user=await use('user'),id=db&&user?await user.id():null;
- if(!id){mode='local';try{const s=localStorage.getItem('estudos');if(s)S={...fresh(),...JSON.parse(s)}}catch(e){note='Não foi possível ler os dados deste navegador.'}ready=true;render();return}
- col=db.collection('data/users/'+id);
- const fail=()=>{if(!ready)$('#root').innerHTML='<p style="padding:32px">Não foi possível carregar seus dados. Nada foi apagado. Recarregue a página.</p>'};
- const timer=setTimeout(fail,10000);
- col.onSnapshot(snap=>{
-  if(snap.metadata?.fromCache)return;
-  clearTimeout(timer);
-  snap.docs.forEach(d=>{if(d.id in S&&!pend[d.id]){const x=d.data().v;S[d.id]=d.id=='cfg'?{...fresh().cfg,...x}:JSON.parse(JSON.stringify(x))}});
-  const first=!ready;ready=true;
-  if(first||!document.activeElement?.matches('input,textarea,select'))render();
- },fail);
-})();
+function load(){try{const x=localStorage.getItem('estudos');if(x)S={...fresh(),...JSON.parse(x)}}catch(e){note='Não foi possível ler os dados deste aparelho.'}}
+load();ready=true;render();connect();
+addEventListener('online',()=>{connect();sync()});
+addEventListener('offline',()=>{if(user)setStatus('Sem internet: salvo neste aparelho')});
+addEventListener('storage',e=>{if(e.key=='estudos'){load();if(!typing())render()}});
 </script>
 </body>
 </html>
